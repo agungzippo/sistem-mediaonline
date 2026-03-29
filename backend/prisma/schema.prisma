@@ -1,0 +1,151 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  TENANT_ADMIN
+  EDITOR
+  WRITER
+}
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+  MAINTENANCE
+}
+
+model Tenant {
+  id           String       @id @default(uuid())
+  name         String
+  subdomain    String       @unique
+  customDomain String?      @unique
+  logo         String?
+  favicon      String?
+  brandColor   String?      @default("#000000")
+  status       TenantStatus @default(ACTIVE)
+  config       Json?        @default("{}")
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  users      User[]
+  articles   Article[]
+  categories Category[]
+  pages      Page[]
+  menus      Menu[]
+  media      Media[]
+
+  @@index([subdomain])
+  @@index([customDomain])
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String
+  password  String
+  fullName  String?
+  role      UserRole @default(WRITER)
+  
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  articles  Article[]
+  
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([email, tenantId])
+}
+
+model Category {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String
+  parentId  String?
+  parent    Category? @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryHierarchy")
+
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  articles  Article[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([slug, tenantId])
+}
+
+model Article {
+  id          String   @id @default(uuid())
+  title       String
+  slug        String
+  content     String   @db.Text
+  excerpt     String?  @db.Text
+  thumbnail   String?
+  published   Boolean  @default(false)
+  viewCount   Int      @default(0)
+
+  metaTitle       String?
+  metaDescription String?
+
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id])
+
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id])
+
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([slug, tenantId])
+  @@index([tenantId, published])
+}
+
+model Media {
+  id        String   @id @default(uuid())
+  filename  String
+  path      String
+  mimetype  String
+  size      Int
+  
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+}
+
+model Page {
+  id          String   @id @default(uuid())
+  title       String
+  slug        String
+  content     String   @db.Text
+  published   Boolean  @default(false)
+
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([slug, tenantId])
+}
+
+model Menu {
+  id        String   @id @default(uuid())
+  name      String
+  items     Json
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([name, tenantId])
+}
